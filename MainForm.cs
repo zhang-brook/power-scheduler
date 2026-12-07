@@ -35,7 +35,7 @@ internal sealed class MainForm : Form
         Icon = _appIcon;
         Text = "定时休眠";
         Font = new Font("Microsoft YaHei UI", 9f);
-        ClientSize = new Size(S(440), S(350));
+        ClientSize = new Size(S(430), S(292));
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
@@ -66,7 +66,7 @@ internal sealed class MainForm : Form
             Dock = DockStyle.Fill,
             ColumnCount = 1,
             RowCount = 5,
-            Padding = new Padding(S(20), S(16), S(20), S(12))
+            Padding = new Padding(S(16), S(14), S(16), S(10))
         };
         root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -89,7 +89,7 @@ internal sealed class MainForm : Form
         ConfigureUnit(_mins, 0, 59, 30);
         ConfigureUnit(_secs, 0, 59, 0);
 
-        var lblPre = new Label { Text = "让电脑在", AutoSize = true, Margin = new Padding(0, S(8), S(6), 0) };
+        var lblPre = new Label { Text = "让电脑在", AutoSize = true, Margin = new Padding(0, S(8), S(10), 0) };
         var lblHour = new Label { Text = "时", AutoSize = true, Margin = new Padding(0, S(8), S(10), 0) };
         var lblMin = new Label { Text = "分", AutoSize = true, Margin = new Padding(0, S(8), S(10), 0) };
         var lblSec = new Label { Text = "秒", AutoSize = true, Margin = new Padding(0, S(8), S(10), 0) };
@@ -103,7 +103,7 @@ internal sealed class MainForm : Form
 
         _big.Dock = DockStyle.Fill;
         _big.TextAlign = ContentAlignment.MiddleCenter;
-        _big.Font = new Font("Segoe UI", 30f, FontStyle.Bold);
+        _big.Font = new Font("Segoe UI", 36f, FontStyle.Bold);
         _big.Margin = new Padding(0, S(8), 0, S(8));
         _big.Text = "30:00";
         root.Controls.Add(_big, 0, 1);
@@ -176,11 +176,11 @@ internal sealed class MainForm : Form
 
     private void ConfigureUnit(NumericUpDown box, int min, int max, int value)
     {
-        box.Size = new Size(S(64), S(26));
+        box.Size = new Size(S(66), S(26));
         box.Minimum = min;
         box.Maximum = max;
         box.Value = value;
-        box.TextAlign = HorizontalAlignment.Center;
+        box.TextAlign = HorizontalAlignment.Left;
         box.Margin = new Padding(0, 0, 0, 0);
     }
 
