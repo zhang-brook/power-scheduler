@@ -8,6 +8,7 @@ internal sealed class MainForm : Form
     private readonly NumericUpDown _hours = new();
     private readonly NumericUpDown _mins = new();
     private readonly NumericUpDown _secs = new();
+    private readonly ComboBox _actionBox = new();
     private readonly Button _btnStart = new();
     private readonly Button _btnCancel = new();
     private readonly Label _big = new();
@@ -19,23 +20,25 @@ internal sealed class MainForm : Form
     private readonly Icon _appIcon;
     private readonly TimeSpan? _autoStartSpan;
     private readonly bool _startHidden;
-
-    private DateTime _dueAt;
-    private bool _forceQuit;
     private readonly float _scale;
 
-    public MainForm(TimeSpan? autoStartSpan, bool startHidden)
+    private PowerAction _selectedAction;
+    private DateTime _dueAt;
+    private bool _forceQuit;
+
+    public MainForm(TimeSpan? autoStartSpan, bool startHidden, PowerAction action)
     {
         _autoStartSpan = autoStartSpan;
         _startHidden = startHidden;
+        _selectedAction = action;
         _appIcon = AppIcon.Create();
         _scale = GetDpiScale();
 
         AutoScaleMode = AutoScaleMode.None;
         Icon = _appIcon;
-        Text = "定时休眠";
+        Text = "定时任务";
         Font = new Font("Microsoft YaHei UI", 9f);
-        ClientSize = new Size(S(430), S(292));
+        ClientSize = new Size(S(430), S(328));
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
@@ -65,17 +68,18 @@ internal sealed class MainForm : Form
         {
             Dock = DockStyle.Fill,
             ColumnCount = 1,
-            RowCount = 5,
+            RowCount = 6,
             Padding = new Padding(S(16), S(14), S(16), S(10))
         };
         root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
-        // 第一行：让电脑在 [0] 时 [30] 分 [0] 秒 后休眠
+        // 第一行：让电脑在 [0] 时 [30] 分 [0] 秒 后
         var inputRow = new FlowLayoutPanel
         {
             AutoSize = true,
@@ -93,7 +97,7 @@ internal sealed class MainForm : Form
         var lblHour = new Label { Text = "时", AutoSize = true, Margin = new Padding(0, S(8), S(10), 0) };
         var lblMin = new Label { Text = "分", AutoSize = true, Margin = new Padding(0, S(8), S(10), 0) };
         var lblSec = new Label { Text = "秒", AutoSize = true, Margin = new Padding(0, S(8), S(10), 0) };
-        var lblPost = new Label { Text = "后休眠", AutoSize = true, Margin = new Padding(0, S(8), 0, 0) };
+        var lblPost = new Label { Text = "后", AutoSize = true, Margin = new Padding(0, S(8), 0, 0) };
 
         inputRow.Controls.AddRange(new Control[]
         {
@@ -101,20 +105,62 @@ internal sealed class MainForm : Form
         });
         root.Controls.Add(inputRow, 0, 0);
 
+        // 第二行：执行 [休眠 / 睡眠 / 关机 / 重启 / 安装更新]
+        var actionRow = new FlowLayoutPanel
+        {
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            WrapContents = false,
+            Anchor = AnchorStyles.None,
+            Margin = new Padding(0, S(6), 0, 0)
+        };
+
+        _actionBox.DropDownStyle = ComboBoxStyle.DropDownList;
+        _actionBox.Width = S(150);
+        _actionBox.Items.AddRange(new object[]
+        {
+            "休眠（S4）",
+            "睡眠",
+            "关机",
+            "重启",
+            "安装系统更新"
+        });
+        _actionBox.SelectedIndex = (int)_selectedAction;
+        _actionBox.Margin = new Padding(0);
+        _actionBox.SelectedIndexChanged += (_, _) =>
+        {
+            if (_actionBox.SelectedIndex < 0)
+            {
+                return;
+            }
+
+            _selectedAction = (PowerAction)_actionBox.SelectedIndex;
+
+            if (!_engine.IsRunning)
+            {
+                UpdateHintIdle();
+            }
+        };
+
+        var lblAction = new Label { Text = "执行", AutoSize = true, Margin = new Padding(0, S(8), S(8), 0) };
+        actionRow.Controls.Add(lblAction);
+        actionRow.Controls.Add(_actionBox);
+        root.Controls.Add(actionRow, 0, 1);
+
         _big.Dock = DockStyle.Fill;
         _big.TextAlign = ContentAlignment.MiddleCenter;
         _big.Font = new Font("Segoe UI", 36f, FontStyle.Bold);
         _big.Margin = new Padding(0, S(8), 0, S(8));
         _big.Text = "30:00";
-        root.Controls.Add(_big, 0, 1);
+        root.Controls.Add(_big, 0, 2);
 
         _hint.AutoSize = true;
         _hint.Anchor = AnchorStyles.None;
         _hint.TextAlign = ContentAlignment.MiddleCenter;
         _hint.ForeColor = Color.FromArgb(110, 110, 110);
         _hint.Margin = new Padding(0, 0, 0, S(10));
-        _hint.Text = "到点进入 S4 休眠（不是睡眠）\r\n中途系统自动睡眠也会被唤醒执行";
-        root.Controls.Add(_hint, 0, 2);
+        _hint.Text = PowerActionExecutor.Summary(_selectedAction);
+        root.Controls.Add(_hint, 0, 3);
 
         var btnRow = new FlowLayoutPanel
         {
@@ -138,7 +184,7 @@ internal sealed class MainForm : Form
         {
             if (_engine.IsRunning)
             {
-                StopCountdown("已取消，本次不执行休眠");
+                StopCountdown();
             }
             else
             {
@@ -149,7 +195,7 @@ internal sealed class MainForm : Form
 
         btnRow.Controls.Add(_btnStart);
         btnRow.Controls.Add(_btnCancel);
-        root.Controls.Add(btnRow, 0, 3);
+        root.Controls.Add(btnRow, 0, 4);
 
         var foot = new Label
         {
@@ -161,7 +207,7 @@ internal sealed class MainForm : Form
             Font = new Font("Microsoft YaHei UI", 8f),
             Margin = new Padding(0)
         };
-        root.Controls.Add(foot, 0, 4);
+        root.Controls.Add(foot, 0, 5);
 
         Controls.Add(root);
 
@@ -187,7 +233,7 @@ internal sealed class MainForm : Form
     private void BuildTray()
     {
         _tray.Icon = _appIcon;
-        _tray.Text = "定时休眠";
+        _tray.Text = "定时任务";
         _tray.Visible = true;
         _tray.DoubleClick += (_, _) => ShowFromTray();
 
@@ -196,7 +242,7 @@ internal sealed class MainForm : Form
 
         _miCancel.Text = "取消计时";
         _miCancel.Enabled = false;
-        _miCancel.Click += (_, _) => StopCountdown("已取消，本次不执行休眠");
+        _miCancel.Click += (_, _) => StopCountdown();
         menu.Items.Add(_miCancel);
 
         menu.Items.Add(new ToolStripSeparator());
@@ -231,8 +277,9 @@ internal sealed class MainForm : Form
         {
             e.Cancel = true;
             Hide();
-            _tray.ShowBalloonTip(2000, "定时休眠",
-                $"倒计时继续，{FormatRemain(_dueAt - DateTime.Now)} 后休眠。", ToolTipIcon.Info);
+            _tray.ShowBalloonTip(2000, "定时任务",
+                $"倒计时继续，{FormatRemain(_dueAt - DateTime.Now)} 后{PowerActionExecutor.DisplayName(_selectedAction)}。",
+                ToolTipIcon.Info);
             return;
         }
 
@@ -274,13 +321,25 @@ internal sealed class MainForm : Form
             return;
         }
 
-        if (!HibernateEngine.IsHibernateEnabled(out var hiberFile))
+        if (_selectedAction == PowerAction.Hibernate && !HibernateEngine.IsHibernateEnabled(out var hiberFile))
         {
             MessageBox.Show(this,
                 $"这台电脑没有启用休眠，无法执行。\r\n\r\n检测位置：{hiberFile}\r\n\r\n" +
                 "如需启用，请用管理员身份运行：powercfg /hibernate on",
                 "无法休眠", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
+        }
+
+        if (_selectedAction == PowerAction.WindowsUpdate && !PowerActionExecutor.IsAdmin())
+        {
+            var answer = MessageBox.Show(this,
+                "安装系统更新需要管理员权限。\r\n当前进程不是以管理员身份运行，到点执行时很可能失败。\r\n\r\n仍要继续吗？",
+                "权限提示", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
+
+            if (answer != DialogResult.Yes)
+            {
+                return;
+            }
         }
 
         _dueAt = DateTime.Now.Add(delay);
@@ -301,16 +360,29 @@ internal sealed class MainForm : Form
         UpdateDisplay();
     }
 
-    private void StopCountdown(string message)
+    private void StopCountdown()
     {
         _engine.Stop();
         _tick.Stop();
         SetRunningUi(false);
 
         _big.Text = FormatRemain(GetDuration());
-        _hint.Text = message;
-        Text = "定时休眠";
-        _tray.Text = "定时休眠";
+        _hint.Text = "已取消，本次不执行" + PowerActionExecutor.DisplayName(_selectedAction);
+        Text = "定时任务";
+        _tray.Text = "定时任务";
+
+        // 几秒后恢复成动作说明
+        var timer = new System.Windows.Forms.Timer { Interval = 4000 };
+        timer.Tick += (s, _) =>
+        {
+            timer.Stop();
+            timer.Dispose();
+            if (!_engine.IsRunning)
+            {
+                UpdateHintIdle();
+            }
+        };
+        timer.Start();
     }
 
     private void SetRunningUi(bool running)
@@ -318,6 +390,7 @@ internal sealed class MainForm : Form
         _hours.Enabled = !running;
         _mins.Enabled = !running;
         _secs.Enabled = !running;
+        _actionBox.Enabled = !running;
         _btnStart.Enabled = !running;
         _btnCancel.Enabled = running;
         _miCancel.Enabled = running;
@@ -333,16 +406,22 @@ internal sealed class MainForm : Form
 
         var text = FormatRemain(remain);
         _big.Text = text;
-        Text = "定时休眠 — " + text;
-        _hint.Text = $"将于 {_dueAt:HH:mm:ss} 进入休眠";
-        _tray.Text = "定时休眠 " + text;
+        Text = "定时任务 — " + text;
+        _hint.Text = $"将于 {_dueAt:HH:mm:ss} {PowerActionExecutor.DisplayName(_selectedAction)}";
+        _tray.Text = "定时任务 " + text;
     }
 
     private void UpdateDisplayIdle()
     {
         _big.Text = FormatRemain(GetDuration());
-        Text = "定时休眠";
-        _tray.Text = "定时休眠";
+        Text = "定时任务";
+        _tray.Text = "定时任务";
+        UpdateHintIdle();
+    }
+
+    private void UpdateHintIdle()
+    {
+        _hint.Text = PowerActionExecutor.Summary(_selectedAction);
     }
 
     private void OnEngineFired()
@@ -354,7 +433,7 @@ internal sealed class MainForm : Form
 
         try
         {
-            BeginInvoke(new Action(DoHibernate));
+            BeginInvoke(new Action(ExecuteAction));
         }
         catch (ObjectDisposedException)
         {
@@ -362,41 +441,46 @@ internal sealed class MainForm : Form
         }
     }
 
-    private void DoHibernate()
+    private async void ExecuteAction()
     {
+        var action = _selectedAction;
+
         _tick.Stop();
         _big.Text = "00:00";
-        _hint.Text = "正在进入休眠…";
+        _hint.Text = action == PowerAction.WindowsUpdate
+            ? "正在检查并安装更新…"
+            : $"正在执行{PowerActionExecutor.DisplayName(action)}…";
         _btnStart.Enabled = false;
         _btnCancel.Enabled = false;
         _miCancel.Enabled = false;
         Update();
 
-        int exitCode = HibernateEngine.Hibernate();
+        (bool ok, string message) result;
+
+        try
+        {
+            result = await Task.Run(() => PowerActionExecutor.Execute(action));
+        }
+        catch (Exception ex)
+        {
+            result = (false, ex.Message);
+        }
 
         _engine.Stop();
         SetRunningUi(false);
         UpdateDisplayIdle();
 
-        if (exitCode == 0)
+        if (result.ok)
         {
-            _hint.Text = "已下发休眠指令，电脑应立即进入休眠";
-            _tray.ShowBalloonTip(3000, "定时休眠", "已进入休眠", ToolTipIcon.Info);
+            _hint.Text = result.message;
+            _tray.ShowBalloonTip(3000, "定时任务", result.message, ToolTipIcon.Info);
         }
         else
         {
-            var reason = exitCode switch
-            {
-                -1 => "找不到 shutdown.exe",
-                -2 => "shutdown /h 超时未返回",
-                _ => $"shutdown /h 返回退出码 {exitCode}"
-            };
-
-            _hint.Text = "休眠失败：" + reason;
+            _hint.Text = "失败：" + result.message;
             ShowFromTray();
-            MessageBox.Show(this,
-                $"{reason}。\r\n\r\n常见原因：休眠被组策略或安全软件禁用、电源策略不允许。",
-                "休眠失败", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show(this, result.message, "执行失败",
+                MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
 

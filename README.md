@@ -15,6 +15,20 @@
 | `PowerSleeper.exe --help` | 显示帮助 |
 | `PowerSleeper.exe --selftest` | 无界面自检，结果写入 `%LOCALAPPDATA%\PowerSleeper\selftest.log` |
 
+### 可选动作
+
+窗口里"执行"下拉框，或命令行第二个参数：
+
+| 动作 | 命令行 | 说明 |
+|---|---|---|
+| 休眠（S4） | `hibernate` | 默认动作；内存写入磁盘，断电不丢 |
+| 睡眠 | `sleep` | S0 现代待机，程序留在内存，仍耗电 |
+| 关机 | `shutdown` | `shutdown /s /f`，会强制关闭所有程序 |
+| 重启 | `restart` | `shutdown /r /f` |
+| 安装系统更新 | `update` | 通过 Windows Update COM 接口检查并安装，需要管理员权限；有更新且要求重启时自动重启 |
+
+例如 `PowerSleeper.exe 30 shutdown` 表示 30 分钟后关机。
+
 - 倒计时期间关闭窗口只是缩到托盘，计时继续；托盘图标悬停可看剩余时间，右键可取消。
 - 退出码：`0` 启动成功 / `1` 参数错误 / `3` 已有实例在运行。
 

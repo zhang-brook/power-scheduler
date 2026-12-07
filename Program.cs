@@ -29,6 +29,10 @@ internal static class Program
                     "  PowerSleeper.exe 5m30s       5 分 30 秒后休眠\r\n" +
                     "  PowerSleeper.exe 01:30:00    1 小时 30 分后休眠\r\n" +
                     "  PowerSleeper.exe 02:30       2 分 30 秒后休眠\r\n\r\n" +
+                    "第二个参数可指定动作（默认 hibernate）：\r\n" +
+                    "  hibernate 休眠    sleep 睡眠    shutdown 关机\r\n" +
+                    "  restart 重启      update 安装系统更新\r\n" +
+                    "  PowerSleeper.exe 30 shutdown   30 分钟后关机\r\n\r\n" +
                     "退出码：0 成功 / 1 参数错误 / 3 已有实例在运行",
                     "定时休眠", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
@@ -46,14 +50,21 @@ internal static class Program
                 return;
             }
 
-            StartWithDuration(delay);
+            var action = PowerAction.Hibernate;
+            if (args.Length > 1 && !TryParseAction(args[1], out action))
+            {
+                Environment.Exit(1);
+                return;
+            }
+
+            StartWithDuration(delay, action);
             return;
         }
 
-        StartWithDuration(null);
+        StartWithDuration(null, PowerAction.Hibernate);
     }
 
-    private static void StartWithDuration(TimeSpan? delay)
+    private static void StartWithDuration(TimeSpan? delay, PowerAction action)
     {
         using var mutex = new Mutex(true, MutexName, out bool createdNew);
 
@@ -61,15 +72,48 @@ internal static class Program
         {
             if (delay is null)
             {
-                MessageBox.Show("定时休眠已经在运行了。\r\n请从托盘图标打开窗口。",
-                    "定时休眠", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show("定时任务已经在运行了。\r\n请从托盘图标打开窗口。",
+                    "定时任务", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
 
             Environment.Exit(3);
             return;
         }
 
-        Application.Run(new MainForm(delay, startHidden: delay is not null));
+        Application.Run(new MainForm(delay, startHidden: delay is not null, action));
+    }
+
+    private static bool TryParseAction(string text, out PowerAction action)
+    {
+        switch (text.Trim().ToLowerInvariant())
+        {
+            case "hibernate":
+            case "休眠":
+                action = PowerAction.Hibernate;
+                return true;
+            case "sleep":
+            case "睡眠":
+                action = PowerAction.Sleep;
+                return true;
+            case "shutdown":
+            case "poweroff":
+            case "关机":
+                action = PowerAction.Shutdown;
+                return true;
+            case "restart":
+            case "reboot":
+            case "重启":
+                action = PowerAction.Restart;
+                return true;
+            case "update":
+            case "windowsupdate":
+            case "更新":
+                action = PowerAction.WindowsUpdate;
+                return true;
+            default:
+                action = PowerAction.Hibernate;
+                return false;
+        }
     }
 
     /// <summary>
