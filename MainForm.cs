@@ -22,17 +22,20 @@ internal sealed class MainForm : Form
 
     private DateTime _dueAt;
     private bool _forceQuit;
+    private readonly float _scale;
 
     public MainForm(TimeSpan? autoStartSpan, bool startHidden)
     {
         _autoStartSpan = autoStartSpan;
         _startHidden = startHidden;
         _appIcon = AppIcon.Create();
+        _scale = GetDpiScale();
 
+        AutoScaleMode = AutoScaleMode.None;
         Icon = _appIcon;
         Text = "定时休眠";
         Font = new Font("Microsoft YaHei UI", 9f);
-        ClientSize = new Size(380, 320);
+        ClientSize = new Size(S(440), S(350));
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
@@ -47,50 +50,89 @@ internal sealed class MainForm : Form
         UpdateDisplayIdle();
     }
 
+    private static float GetDpiScale()
+    {
+        using var g = Graphics.FromHwnd(IntPtr.Zero);
+        return g.DpiX / 96f;
+    }
+
+    /// <summary>把 96 DPI 下的设计值换算成当前 DPI 的像素值。</summary>
+    private int S(int dip) => (int)Math.Round(dip * _scale);
+
     private void BuildControls()
     {
-        var lblPre = new Label
+        var root = new TableLayoutPanel
         {
-            Text = "让电脑在",
+            Dock = DockStyle.Fill,
+            ColumnCount = 1,
+            RowCount = 5,
+            Padding = new Padding(S(20), S(16), S(20), S(12))
+        };
+        root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
+        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+        // 第一行：让电脑在 [0] 时 [30] 分 [0] 秒 后休眠
+        var inputRow = new FlowLayoutPanel
+        {
             AutoSize = true,
-            Location = new Point(24, 22)
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            WrapContents = false,
+            Anchor = AnchorStyles.None,
+            Margin = new Padding(0)
         };
 
-        ConfigureUnit(_hours, 0, 23, 0, new Point(84, 17));
-        ConfigureUnit(_mins, 0, 59, 30, new Point(152, 17));
-        ConfigureUnit(_secs, 0, 59, 0, new Point(220, 17));
+        ConfigureUnit(_hours, 0, 23, 0);
+        ConfigureUnit(_mins, 0, 59, 30);
+        ConfigureUnit(_secs, 0, 59, 0);
 
-        var lblHour = new Label { Text = "时", AutoSize = true, Location = new Point(134, 22) };
-        var lblMin = new Label { Text = "分", AutoSize = true, Location = new Point(202, 22) };
-        var lblSec = new Label { Text = "秒", AutoSize = true, Location = new Point(270, 22) };
+        var lblPre = new Label { Text = "让电脑在", AutoSize = true, Margin = new Padding(0, S(8), S(6), 0) };
+        var lblHour = new Label { Text = "时", AutoSize = true, Margin = new Padding(0, S(8), S(10), 0) };
+        var lblMin = new Label { Text = "分", AutoSize = true, Margin = new Padding(0, S(8), S(10), 0) };
+        var lblSec = new Label { Text = "秒", AutoSize = true, Margin = new Padding(0, S(8), S(10), 0) };
+        var lblPost = new Label { Text = "后休眠", AutoSize = true, Margin = new Padding(0, S(8), 0, 0) };
 
-        var lblPost = new Label
+        inputRow.Controls.AddRange(new Control[]
         {
-            Text = "后休眠",
-            AutoSize = true,
-            Location = new Point(288, 22)
-        };
+            lblPre, _hours, lblHour, _mins, lblMin, _secs, lblSec, lblPost
+        });
+        root.Controls.Add(inputRow, 0, 0);
 
-        _big.Location = new Point(16, 54);
-        _big.Size = new Size(348, 100);
+        _big.Dock = DockStyle.Fill;
         _big.TextAlign = ContentAlignment.MiddleCenter;
-        _big.Font = new Font("Segoe UI", 34f, FontStyle.Bold);
+        _big.Font = new Font("Segoe UI", 30f, FontStyle.Bold);
+        _big.Margin = new Padding(0, S(8), 0, S(8));
         _big.Text = "30:00";
+        root.Controls.Add(_big, 0, 1);
 
-        _hint.Location = new Point(20, 156);
-        _hint.Size = new Size(340, 48);
+        _hint.AutoSize = true;
+        _hint.Anchor = AnchorStyles.None;
         _hint.TextAlign = ContentAlignment.MiddleCenter;
         _hint.ForeColor = Color.FromArgb(110, 110, 110);
+        _hint.Margin = new Padding(0, 0, 0, S(10));
         _hint.Text = "到点进入 S4 休眠（不是睡眠）\r\n中途系统自动睡眠也会被唤醒执行";
+        root.Controls.Add(_hint, 0, 2);
+
+        var btnRow = new FlowLayoutPanel
+        {
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            WrapContents = false,
+            Anchor = AnchorStyles.None,
+            Margin = new Padding(0, 0, 0, S(8))
+        };
 
         _btnStart.Text = "开始";
-        _btnStart.Location = new Point(72, 214);
-        _btnStart.Size = new Size(110, 42);
+        _btnStart.Size = new Size(S(124), S(42));
+        _btnStart.Margin = new Padding(S(6), 0, S(6), 0);
         _btnStart.Click += (_, _) => StartCountdown(GetDuration());
 
         _btnCancel.Text = "取消";
-        _btnCancel.Location = new Point(198, 214);
-        _btnCancel.Size = new Size(110, 42);
+        _btnCancel.Size = new Size(S(124), S(42));
+        _btnCancel.Margin = new Padding(S(6), 0, S(6), 0);
         _btnCancel.Enabled = false;
         _btnCancel.Click += (_, _) =>
         {
@@ -105,21 +147,23 @@ internal sealed class MainForm : Form
             }
         };
 
+        btnRow.Controls.Add(_btnStart);
+        btnRow.Controls.Add(_btnCancel);
+        root.Controls.Add(btnRow, 0, 3);
+
         var foot = new Label
         {
             Text = "关闭窗口会缩到托盘，倒计时继续",
-            Location = new Point(16, 276),
-            Size = new Size(348, 20),
+            AutoSize = true,
+            Anchor = AnchorStyles.None,
             TextAlign = ContentAlignment.MiddleCenter,
             ForeColor = Color.Gray,
-            Font = new Font("Microsoft YaHei UI", 8f)
+            Font = new Font("Microsoft YaHei UI", 8f),
+            Margin = new Padding(0)
         };
+        root.Controls.Add(foot, 0, 4);
 
-        Controls.AddRange(new Control[]
-        {
-            lblPre, _hours, lblHour, _mins, lblMin, _secs, lblSec, lblPost,
-            _big, _hint, _btnStart, _btnCancel, foot
-        });
+        Controls.Add(root);
 
         Resize += (_, _) =>
         {
@@ -130,14 +174,14 @@ internal sealed class MainForm : Form
         };
     }
 
-    private static void ConfigureUnit(NumericUpDown box, int min, int max, int value, Point location)
+    private void ConfigureUnit(NumericUpDown box, int min, int max, int value)
     {
-        box.Location = location;
-        box.Size = new Size(48, 26);
+        box.Size = new Size(S(64), S(26));
         box.Minimum = min;
         box.Maximum = max;
         box.Value = value;
         box.TextAlign = HorizontalAlignment.Center;
+        box.Margin = new Padding(0, 0, 0, 0);
     }
 
     private void BuildTray()

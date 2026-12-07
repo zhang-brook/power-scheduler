@@ -12,6 +12,7 @@
     <Product>定时休眠</Product>
     <Company>power-scheduler</Company>
     <PlatformTarget>AnyCPU</PlatformTarget>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
 
 </Project>
