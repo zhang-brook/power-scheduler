@@ -70,10 +70,17 @@ internal static class PowerActionExecutor
             return (false, $"没有启用休眠（缺少 {hiberFile}），可执行 powercfg /hibernate on 启用");
         }
 
-        int exitCode = HibernateEngine.Hibernate();
-        return exitCode == 0
-            ? (true, "已下发休眠指令，电脑应立即进入休眠")
-            : (false, $"shutdown /h 失败，退出码 {exitCode}");
+        var result = HibernateEngine.Hibernate();
+
+        if (result.Dispatched)
+        {
+            return (true, "已下发休眠指令，电脑应立即进入休眠");
+        }
+
+        var detail = string.IsNullOrWhiteSpace(result.ConsoleText)
+            ? $"退出码 {result.ExitCode?.ToString() ?? "未知"}"
+            : result.ConsoleText;
+        return (false, $"shutdown /h 失败：{detail}");
     }
 
     private static (bool ok, string message) Sleep()

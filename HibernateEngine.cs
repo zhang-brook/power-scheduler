@@ -140,18 +140,33 @@ internal sealed class HibernateEngine : IDisposable
     }
 
     /// <summary>
+    /// 休眠指令下发结果。
+    /// </summary>
+    /// <param name="Dispatched">指令已交给系统；正常情况下机器随后就会进入休眠。
+    /// 若进程在等待窗口内自行退出且退出码非 0，视为下发被拒绝。</param>
+    /// <param name="ExitCode">shutdown.exe 退出码；未退出时为 null。</param>
+    /// <param name="ConsoleText">shutdown.exe 输出的 stdout/stderr，用于失败时定位原因。</param>
+    public readonly record struct HibernateResult(bool Dispatched, int? ExitCode, string ConsoleText)
+    {
+        public bool Success => Dispatched;
+    }
+
+    /// <summary>
     /// 执行真正的 S4 休眠。用 shutdown.exe 而不是 SetSuspendState：
     /// 前者在休眠不可用时会明确失败，后者会悄悄变成睡眠。
     /// </summary>
-    /// <returns>shutdown.exe 的退出码；-1 表示启动失败，-2 表示超时未退出。</returns>
-    public static int Hibernate()
+    /// <remarks>
+    /// 成功下发后 shutdown.exe 通常会驻留到系统挂起，不会自己退出；
+    /// 因此等待窗口内未退出属于正常情况，按"指令已下发"处理，不算失败。
+    /// </remarks>
+    public static HibernateResult Hibernate()
     {
         var system32 = Environment.GetFolderPath(Environment.SpecialFolder.System);
         var exe = Path.Combine(system32, "shutdown.exe");
 
         if (!File.Exists(exe))
         {
-            return -1;
+            return new HibernateResult(false, null, "找不到 shutdown.exe");
         }
 
         var psi = new ProcessStartInfo(exe, "/h")
@@ -163,13 +178,51 @@ internal sealed class HibernateEngine : IDisposable
             WorkingDirectory = system32
         };
 
-        using var process = Process.Start(psi);
-        if (process is null)
+        Process? process;
+        try
         {
-            return -1;
+            process = Process.Start(psi);
+        }
+        catch (Exception ex)
+        {
+            return new HibernateResult(false, null, "无法启动 shutdown.exe：" + ex.Message);
         }
 
-        process.WaitForExit(8000);
-        return process.HasExited ? process.ExitCode : -2;
+        if (process is null)
+        {
+            return new HibernateResult(false, null, "无法启动 shutdown.exe");
+        }
+
+        using (process)
+        {
+            // 先读完输出，避免管道缓冲写满后子进程阻塞。
+            var stdoutTask = process.StandardOutput.ReadToEndAsync();
+            var stderrTask = process.StandardError.ReadToEndAsync();
+
+            process.WaitForExit(WaitExitMilliseconds);
+
+            var consoleText = (stdoutTask.IsCompleted ? stdoutTask.Result : string.Empty)
+                .Trim();
+            var stderr = stderrTask.IsCompleted ? stderrTask.Result : string.Empty;
+            if (!string.IsNullOrWhiteSpace(stderr))
+            {
+                consoleText = string.IsNullOrWhiteSpace(consoleText)
+                    ? stderr.Trim()
+                    : consoleText + Environment.NewLine + stderr.Trim();
+            }
+
+            if (process.HasExited)
+            {
+                // 进程自行退出：退出码 0 才算成功；非 0 是 shutdown 明确拒绝（策略、占用等）。
+                return new HibernateResult(process.ExitCode == 0, process.ExitCode, consoleText);
+            }
+
+            // 等待窗口内未退出：指令已被系统接收，shutdown 正在等待挂起，属于正常路径。
+            try { process.CloseMainWindow(); } catch { /* 忽略 */ }
+            return new HibernateResult(true, null, consoleText);
+        }
     }
+
+    /// <summary>下发后等待 shutdown.exe 自行退出的窗口；超时不代表失败。</summary>
+    private const int WaitExitMilliseconds = 6000;
 }
