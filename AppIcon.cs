@@ -1,43 +1,33 @@
 using System.Drawing;
-using System.Drawing.Drawing2D;
-using System.Runtime.InteropServices;
+using System.Reflection;
 
 namespace PowerSleeper;
 
-/// <summary>程序化生成一个托盘/窗口图标，省掉外部 .ico 文件。</summary>
+/// <summary>
+/// 托盘 / 窗口图标，取自编译进程序集的 app.ico，保证与 exe 文件图标一致。
+/// </summary>
 internal static class AppIcon
 {
-    [DllImport("user32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool DestroyIcon(IntPtr hIcon);
-
-    private static readonly Color Bg = Color.FromArgb(32, 36, 52);
-    private static readonly Color Moon = Color.FromArgb(186, 214, 255);
+    private const string IconResourceName = "PowerSleeper.app.ico";
 
     internal static Icon Create()
     {
-        using var bmp = new Bitmap(64, 64);
-        using (var g = Graphics.FromImage(bmp))
+        var assembly = Assembly.GetExecutingAssembly();
+        using var stream = assembly.GetManifestResourceStream(IconResourceName);
+        if (stream is not null)
         {
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.Clear(Color.Transparent);
-
-            using var bgBrush = new SolidBrush(Bg);
-            using var moonBrush = new SolidBrush(Moon);
-
-            g.FillEllipse(bgBrush, 2, 2, 60, 60);
-            g.FillEllipse(moonBrush, 15, 11, 36, 36);
-            g.FillEllipse(bgBrush, 31, 7, 34, 34);
+            using var embedded = new Icon(stream);
+            return (Icon)embedded.Clone();
         }
 
-        IntPtr handle = bmp.GetHicon();
-        try
+        // 资源缺失时的兜底：从项目根目录的 app.ico 读取（开发期）。
+        var fallback = Path.Combine(AppContext.BaseDirectory, "app.ico");
+        if (File.Exists(fallback))
         {
-            return (Icon)Icon.FromHandle(handle).Clone();
+            using var file = new Icon(fallback);
+            return (Icon)file.Clone();
         }
-        finally
-        {
-            DestroyIcon(handle);
-        }
+
+        return SystemIcons.Application;
     }
 }
